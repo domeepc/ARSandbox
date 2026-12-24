@@ -66,6 +66,18 @@ class HandExtractor
 		int x,y; // Position of edge pixel in depth frame
 		const unsigned short* biPtr; // Pointer to edge pixel in blob ID image
 		};
+	
+	struct Span // Helper structure to extract foreground blobs from a depth image
+		{
+		/* Elements: */
+		public:
+		unsigned int y; // Row index of the span
+		unsigned int start; // Starting column of span
+		unsigned int end; // Ending column of span
+		unsigned int parent; // Span's parent span
+		unsigned int numPixels; // Number of pixels in the span's subtree
+		unsigned int blobId; // Blob ID of a root span
+		};
 
 	/* Elements: */
 	private:
@@ -89,6 +101,7 @@ class HandExtractor
 	static const int walkDy[8]; // Array of edge walking steps in clockwise order in y
 	ptrdiff_t walkOffsets[8]; // Array of pointer offsets for edge walking steps in clockwise order
 	unsigned int snakeLength; // Length of the "snake" walking around blobs' edges to detect corners
+	std::vector<Span> spans; // List of spans in the current depth frame; kept between frames to retain its memory
 	EdgePixel* snake; // Array of snake's pixels
 	int maxCornerEnterDist; // Maximum distance between snake's head and tail to enter corner state
 	int minCenterDist; // Minimum distance from snake's center to line defined by its head and tail to enter corner state

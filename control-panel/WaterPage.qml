@@ -16,8 +16,8 @@ Item {
         id: persisted
         category: "water"
         property real waterSpeed: 1.0
-        property real waterMaxSteps: 30
-        property real waterAttenuation: 0.0
+        property real waterMaxSteps: 50
+        property real waterAttenuation: 0.0078
     }
 
     Connections {

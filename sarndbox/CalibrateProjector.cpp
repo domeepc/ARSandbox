@@ -639,171 +639,18 @@ void CalibrateProjector::startTiePointCapture(void)
 
 void CalibrateProjector::calcCalibration(void)
 	{
-	/* Create the least-squares system: */
-	Math::Matrix a(12,12,0.0);
-	
-	/* Process all tie points: */
-	for(std::vector<TiePoint>::iterator tpIt=tiePoints.begin();tpIt!=tiePoints.end();++tpIt)
+	double residual;
+	if(!solveProjection(tiePoints,imageSize[0],imageSize[1],projection,residual))
 		{
-		// DEBUGGING
-		// std::cout<<"Tie point: "<<tpIt->p[0]<<", "<<tpIt->p[1]<<", "<<tpIt->o[0]<<", "<<tpIt->o[1]<<", "<<tpIt->o[2]<<std::endl;
-		
-		/* Create the tie point's associated two linear equations: */
-		double eq[2][12];
-		eq[0][0]=tpIt->o[0];
-		eq[0][1]=tpIt->o[1];
-		eq[0][2]=tpIt->o[2];
-		eq[0][3]=1.0;
-		eq[0][4]=0.0;
-		eq[0][5]=0.0;
-		eq[0][6]=0.0;
-		eq[0][7]=0.0;
-		eq[0][8]=-tpIt->p[0]*tpIt->o[0];
-		eq[0][9]=-tpIt->p[0]*tpIt->o[1];
-		eq[0][10]=-tpIt->p[0]*tpIt->o[2];
-		eq[0][11]=-tpIt->p[0];
-		
-		eq[1][0]=0.0;
-		eq[1][1]=0.0;
-		eq[1][2]=0.0;
-		eq[1][3]=0.0;
-		eq[1][4]=tpIt->o[0];
-		eq[1][5]=tpIt->o[1];
-		eq[1][6]=tpIt->o[2];
-		eq[1][7]=1.0;
-		eq[1][8]=-tpIt->p[1]*tpIt->o[0];
-		eq[1][9]=-tpIt->p[1]*tpIt->o[1];
-		eq[1][10]=-tpIt->p[1]*tpIt->o[2];
-		eq[1][11]=-tpIt->p[1];
-		
-		/* Insert the two equations into the least-squares system: */
-		for(int row=0;row<2;++row)
-			{
-			for(unsigned int i=0;i<12;++i)
-				for(unsigned int j=0;j<12;++j)
-					a(i,j)+=eq[row][i]*eq[row][j];
-			}
-		}
-	
-	/* Find the least square system's smallest eigenvalue: */
-	std::pair<Math::Matrix,Math::Matrix> qe=a.jacobiIteration();
-	unsigned int minEIndex=0;
-	double minE=Math::abs(qe.second(0,0));
-	for(unsigned int i=1;i<12;++i)
-		{
-		if(minE>Math::abs(qe.second(i,0)))
-			{
-			minEIndex=i;
-			minE=Math::abs(qe.second(i,0));
-			}
-		}
-	
-	/* Create the initial unscaled homography: */
-	Math::Matrix hom(3,4);
-	for(int i=0;i<3;++i)
-		for(int j=0;j<4;++j)
-			hom(i,j)=qe.first(i*4+j,minEIndex);
-	
-	/* Scale the homography such that projected weights are positive distance from projector: */
-	double wLen=Math::sqrt(Math::sqr(hom(2,0))+Math::sqr(hom(2,1))+Math::sqr(hom(2,2)));
-	int numNegativeWeights=0;
-	for(std::vector<TiePoint>::iterator tpIt=tiePoints.begin();tpIt!=tiePoints.end();++tpIt)
-		{
-		/* Calculate the object-space tie point's projected weight: */
-		double w=hom(2,3);
-		for(int j=0;j<3;++j)
-			w+=hom(2,j)*tpIt->o[j];
-		if(w<0.0)
-			++numNegativeWeights;
-		}
-	if(numNegativeWeights==0||numNegativeWeights==int(tiePoints.size()))
-		{
-		/* Scale the homography: */
-		if(numNegativeWeights>0)
-			wLen=-wLen;
-		for(int i=0;i<3;++i)
-			for(int j=0;j<4;++j)
-				hom(i,j)/=wLen;
-		
-		/* Print the scaled homography: */
-		for(int i=0;i<3;++i)
-			{
-			std::cout<<std::setw(10)<<hom(i,0);
-			for(int j=1;j<4;++j)
-				std::cout<<"   "<<std::setw(10)<<hom(i,j);
-			std::cout<<std::endl;
-			}
-		
-		/* Calculate the calibration residual: */
-		double res=0.0;
-		for(std::vector<TiePoint>::iterator tpIt=tiePoints.begin();tpIt!=tiePoints.end();++tpIt)
-			{
-			Math::Matrix op(4,1);
-			for(int i=0;i<3;++i)
-				op(i)=tpIt->o[i];
-			op(3)=1.0;
-			
-			Math::Matrix pp=hom*op;
-			for(int i=0;i<2;++i)
-				pp(i)/=pp(2);
-			
-			res+=Math::sqr(pp(0)-tpIt->p[0])+Math::sqr(pp(1)-tpIt->p[1]);
-			}
-		res=Math::sqrt(res/double(tiePoints.size()));
-		std::cout<<"RMS calibration residual: "<<res<<std::endl;
-		
-		/* Calculate the full projector projection matrix: */
-		for(unsigned int i=0;i<2;++i)
-			for(unsigned int j=0;j<4;++j)
-				projection(i,j)=hom(i,j);
-		for(unsigned int j=0;j<3;++j)
-			projection(2,j)=0.0;
-		projection(2,3)=-1.0;
-		for(unsigned int j=0;j<4;++j)
-			projection(3,j)=hom(2,j);
-		
-		/* Calculate the z range of all tie points: */
-		Math::Interval<double> zRange=Math::Interval<double>::empty;
-		int numNegativeWeights=0;
-		for(std::vector<TiePoint>::iterator tpIt=tiePoints.begin();tpIt!=tiePoints.end();++tpIt)
-			{
-			/* Transform the object-space tie point with the projection matrix: */
-			Math::Matrix op(4,1);
-			for(int i=0;i<3;++i)
-				op(i)=double(tpIt->o[i]);
-			op(3)=1.0;
-			Math::Matrix pp=projection*op;
-			if(pp(3)<0.0)
-				++numNegativeWeights;
-			zRange.addValue(pp(2)/pp(3));
-			}
-		std::cout<<"Z range of collected tie points: ["<<zRange.getMin()<<", "<<zRange.getMax()<<"]"<<std::endl;
-		
-		/* Double the size of the range to include a safety margin on either side: */
-		zRange=Math::Interval<double>(zRange.getMin()*2.0,zRange.getMax()*0.5);
-		
-		/* Pre-multiply the projection matrix with the inverse viewport matrix to go to clip coordinates: */
-		Math::Matrix invViewport(4,4,1.0);
-		invViewport(0,0)=2.0/double(imageSize[0]);
-		invViewport(0,3)=-1.0;
-		invViewport(1,1)=2.0/double(imageSize[1]);
-		invViewport(1,3)=-1.0;
-		invViewport(2,2)=2.0/(zRange.getSize());
-		invViewport(2,3)=-2.0*zRange.getMin()/(zRange.getSize())-1.0;
-		projection=invViewport*projection;
-		
-		/* Write the projection matrix to a file: */
-		IO::FilePtr projFile=IO::openFile(projectionMatrixFileName.c_str(),IO::File::WriteOnly);
-		projFile->setEndianness(Misc::LittleEndian);
-		for(int i=0;i<4;++i)
-			for(int j=0;j<4;++j)
-				projFile->write<double>(projection(i,j));
-		
-		haveProjection=true;
-		}
-	else
 		std::cout<<"Calibration error: Some tie points have negative projection weights. Please start from scratch"<<std::endl;
+		return;
+		}
+	std::cout<<"RMS calibration residual: "<<residual<<std::endl;
+	
+	saveProjection(projectionMatrixFileName,projection);
+	haveProjection=true;
 	}
+
 
 /* Create and execute an application object: */
 VRUI_APPLICATION_RUN(CalibrateProjector)

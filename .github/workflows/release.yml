@@ -322,13 +322,21 @@ jobs:
     runs-on: ubuntu-latest
     container: fedora:40
     steps:
+      - name: Install git
+        # Before the checkout, which otherwise downloads the sources without a
+        # .git directory. The container's root does not own the workspace, so git
+        # also has to be told to trust it.
+        run: |
+          dnf install -y git
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.tag || github.ref }}
 
       - name: Install build dependencies
         run: |
-          dnf install -y gcc-c++ cmake ninja-build git wget rpm-build redhat-rpm-config \
+          dnf install -y gcc-c++ cmake ninja-build wget rpm-build redhat-rpm-config \
             systemd-devel dbus-devel libusbx-devel zlib-devel openssl-devel \
             libpng-devel libjpeg-turbo-devel libtiff-devel alsa-lib-devel speex-devel \
             openal-soft-devel libv4l-devel libdc1394-devel libtheora-devel bluez-libs-devel \

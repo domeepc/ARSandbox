@@ -51,6 +51,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 #include <Kinect/ProjectorHeader.h>
 
 #include "Types.h"
+#include "Calibration.h"
 
 /* Forward declarations: */
 namespace Misc {
@@ -94,13 +95,9 @@ class Sandbox:public Vrui::Application,public GLObject
 		/* Elements: */
 		public:
 		double waterTableTime; // Simulation time stamp of the water table in this OpenGL context
-		GLsizei shadowBufferSize[2]; // Size of the shadow rendering frame buffer
-		GLuint shadowFramebufferObject; // Frame buffer object to render shadow maps
-		GLuint shadowDepthTextureObject; // Depth texture for the shadow rendering frame buffer
 
 		/* Constructors and destructors: */
 		DataItem(void);
-		virtual ~DataItem(void);
 		};
 	
 	struct GridRequest // Structure representing a request to read back bathymetry and/or water level grids from the GPU
@@ -177,7 +174,6 @@ class Sandbox:public Vrui::Application,public GLObject
 		bool projectorTransformValid; // Flag whether the projector transformation is valid
 		bool hillshade; // Flag whether to use augmented reality hill shading
 		GLMaterial surfaceMaterial; // Material properties to render the surface in hill shading mode
-		bool useShadows; // Flag whether to use shadows in augmented reality hill shading
 		ElevationColorMap* elevationColorMap; // Pointer to an elevation color map
 		bool useContourLines; // Flag whether to draw elevation contour lines
 		GLfloat contourLineSpacing; // Spacing between adjacent contour lines in cm
@@ -284,13 +280,6 @@ class Sandbox:public Vrui::Application,public GLObject
 	   position and finding a physical disk placed on it in the depth stream.
 	   Ported from the standalone CalibrateProjector so the sandbox can be
 	   calibrated in place, driven from the control panel. */
-	struct TiePoint // A correspondence between projector image and camera space
-		{
-		public:
-		Geometry::Point<double,2> p; // Position in projector image space
-		Geometry::Point<double,3> o; // Position in 3D camera space
-		};
-
 	Kinect::DiskExtractor* diskExtractor; // Finds the calibration target in the depth stream
 	Kinect::ProjectorType* calibrationFacade; // Renders the raw 3D video as the backdrop of the calibration view
 	bool calibratingProjector; // Flag whether a projector calibration is in progress

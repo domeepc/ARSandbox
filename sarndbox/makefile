@@ -140,15 +140,24 @@ include $(VRUI_MAKEDIR)/BasicMakefile
 #
 
 $(EXEDIR)/CalibrateProjector: PACKAGES += MYKINECT MYIO
-$(EXEDIR)/CalibrateProjector: $(OBJDIR)/CalibrateProjector.o
+$(EXEDIR)/CalibrateProjector: $(OBJDIR)/CalibrateProjector.o $(OBJDIR)/Calibration.o
 .PHONY: CalibrateProjector
 CalibrateProjector: $(EXEDIR)/CalibrateProjector
+
+#
+# Test for the calibration solver; not part of the default targets:
+#
+
+$(EXEDIR)/TestCalibration: $(OBJDIR)/TestCalibration.o $(OBJDIR)/Calibration.o
+.PHONY: TestCalibration
+TestCalibration: $(EXEDIR)/TestCalibration
 
 #
 # The Augmented Reality Sandbox:
 #
 
-SARNDBOX_SOURCES = FrameFilter.cpp \
+SARNDBOX_SOURCES = Calibration.cpp \
+                   FrameFilter.cpp \
                    ShaderHelper.cpp \
                    DepthImageRenderer.cpp \
                    ElevationColorMap.cpp \
