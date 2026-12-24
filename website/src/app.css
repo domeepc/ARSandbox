@@ -11,7 +11,14 @@
 	--water: #5ec2c9;
 	--mono: 'IBM Plex Mono', ui-monospace, monospace;
 	--display: 'Bricolage Grotesque', system-ui, sans-serif;
+	--ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 	color-scheme: dark;
+}
+
+*,
+::before,
+::after {
+	box-sizing: border-box;
 }
 
 html {
@@ -53,11 +60,10 @@ a:hover {
 	font-weight: 600;
 	text-decoration: none;
 	transition:
-		transform 0.2s,
+		transform 160ms var(--ease-out),
 		background 0.2s;
 }
 .btn:hover {
-	transform: translateY(-1px);
 	background: #efc371;
 	color: #14110a;
 }
@@ -73,12 +79,23 @@ a:hover {
 	color: var(--text-2);
 	text-decoration: none;
 	transition:
+		transform 160ms var(--ease-out),
 		border-color 0.2s,
 		color 0.2s;
 }
 .ghost:hover {
 	border-color: var(--sand);
 	color: var(--text-1);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+	.btn:hover {
+		transform: translateY(-1px);
+	}
+}
+.btn:active,
+.ghost:active {
+	transform: scale(0.97);
 }
 
 @media (prefers-reduced-motion: reduce) {

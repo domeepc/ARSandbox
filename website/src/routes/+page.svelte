@@ -1,15 +1,15 @@
 <script>
 	import { onMount } from 'svelte';
-	import Terrain from '$lib/Terrain.svelte';
-	import Rig from '$lib/Rig.svelte';
-	import Downloads from '$lib/Downloads.svelte';
-	import { REPO_URL, latestRelease } from '$lib/release.js';
+	import Terrain from '#lib/Terrain.svelte';
+	import Rig from '#lib/Rig.svelte';
+	import Downloads from '#lib/Downloads.svelte';
+	import { REPO_URL, latestRelease } from '#lib/release.js';
 	import logo from '../../../packaging/arsandbox.svg';
 	import panelCalibration from '../../../docs/images/panel-calibration.png';
 	import panelTopography from '../../../docs/images/panel-topography.png';
 	import panelWater from '../../../docs/images/panel-water.png';
 
-	/** @type {import('$lib/release.js').Release | null} */
+	/** @type {import('#lib/release.js').Release | null} */
 	let release = $state(null);
 	let error = $state('');
 
@@ -53,7 +53,7 @@
 		</nav>
 		<a class="ghost mono gh" href={REPO_URL}>
 			<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.2" /><circle cx="6" cy="18" r="2.2" /><circle cx="18" cy="8" r="2.2" /><path d="M6 8.2v7.6M18 10.2c0 4-6 3-11 6" /></svg>
-			GitHub{release ? ` · ${release.tag_name}` : ''}
+			GitHub{#if release}<span class="tag">· {release.tag_name}</span>{/if}
 		</a>
 	</div>
 </header>
@@ -64,7 +64,7 @@
 		<div class="wrap hero-inner">
 			<div class="shelf">
 				<div class="eyebrow mono rise water">
-					<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><circle class="led" cx="5" cy="5" r="4" fill="#5EC2C9" /></svg>
+					<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="4" fill="#5EC2C9" /></svg>
 					Sheet 01 · Augmented reality sandbox
 				</div>
 				<h1 class="disp rise d1">Sculpt the sand.<br /><span>The map follows.</span></h1>
@@ -83,19 +83,22 @@
 			</div>
 		</div>
 		<div class="legend mono" aria-hidden="true">
-			<div class="wrap legend-row">
+			<div class="wrap"><div class="legend-row">
 				<span>ELEV</span>
 				<svg width="168" height="10" viewBox="0 0 168 10">
 					{#each LEGEND as c, i}<rect x={i * 24} width="24" height="10" fill={c} />{/each}
 				</svg>
 				<span>WATER → PEAK</span>
-			</div>
+			</div></div>
 		</div>
 	</section>
 
 	<section id="rig" class="alt">
 		<div class="wrap rig">
-			<figure><Rig /></figure>
+			<figure>
+				<Rig />
+				<figcaption>The Kinect, left, reads depth. The projector, right, paints the map back onto the sand.</figcaption>
+			</figure>
 			<div>
 				<div class="eyebrow mono">The rig</div>
 				<h2 class="disp">Three parts, one loop.</h2>
@@ -190,8 +193,8 @@
 						</p>
 						<p class="mono small">Checked for you: tilt · corner fit · opposite-side mismatch</p>
 					</div>
-					<div class="media shot">
-						<img src={panelCalibration} alt="Calibration tab showing a depth frame of the box" loading="lazy" />
+					<div class="media">
+						<a class="shot" href={panelCalibration}><img src={panelCalibration} alt="Calibration tab showing a depth frame of the box, open full size" width="620" height="932" loading="lazy" /></a>
 					</div>
 				</li>
 				<li class="step">
@@ -212,11 +215,11 @@
 							<path d="M20 180C80 160 120 170 170 176S260 150 320 158 390 176 400 180" fill="none" stroke="#E3B25B" stroke-opacity=".5" />
 							<path d="M20 196C90 182 140 190 190 194S280 174 340 180 392 192 400 196" fill="none" stroke="#E3B25B" stroke-opacity=".3" />
 							<path d="M210 60v60M180 90h60" stroke="#F1EDE4" stroke-width="2" />
-							<ellipse class="ring" cx="210" cy="90" rx="44" ry="40" fill="none" stroke="#5EC2C9" stroke-width="2" />
+							<ellipse cx="210" cy="90" rx="44" ry="40" fill="none" stroke="#5EC2C9" stroke-width="2" />
 							<ellipse cx="210" cy="90" rx="34" ry="31" fill="#C9C4B6" fill-opacity=".12" stroke="#C9C4B6" stroke-width="1.2" />
 							<circle cx="210" cy="90" r="4" fill="#E3B25B" />
 							<path d="M210 132v36" stroke="#9AA39C" stroke-dasharray="3 4" />
-							<text x="222" y="156" font-family="IBM Plex Mono, monospace" font-size="11" fill="#9AA39C">≥ 10 cm spread</text>
+							<text x="222" y="146" font-family="IBM Plex Mono, monospace" font-size="11" fill="#9AA39C">≥ 10 cm spread</text>
 							<text x="20" y="30" font-family="IBM Plex Mono, monospace" font-size="11" fill="#5EC2C9" letter-spacing="1">POINT 04 / 12</text>
 						</svg>
 					</div>
@@ -229,10 +232,11 @@
 							Contour spacing, relief shading, sun direction, water speed and attenuation are all live, with a
 							<strong>Drain water</strong> button. Every slider survives closing the panel and restarting the sandbox.
 						</p>
+						<p class="mono small">Select a screenshot to see it full size.</p>
 					</div>
 					<div class="media pair">
-						<div class="shot"><img src={panelTopography} alt="Topography tab of the control panel" loading="lazy" /></div>
-						<div class="shot"><img src={panelWater} alt="Water tab of the control panel" loading="lazy" /></div>
+						<a class="shot" href={panelTopography}><img src={panelTopography} alt="Topography tab of the control panel, open full size" width="620" height="932" loading="lazy" /></a>
+						<a class="shot" href={panelWater}><img src={panelWater} alt="Water tab of the control panel, open full size" width="620" height="932" loading="lazy" /></a>
 					</div>
 				</li>
 			</ol>
@@ -244,7 +248,7 @@
 	<svg class="ridge" viewBox="0 0 1440 60" preserveAspectRatio="none" aria-hidden="true">
 		<path d="M0 40C160 20 280 50 420 34S700 10 860 28 1180 52 1440 30" fill="none" stroke="#3A4741" />
 		<path d="M0 50C180 34 300 58 440 46S720 24 880 40 1200 60 1440 44" fill="none" stroke="#2A3430" />
-		<path class="flow" d="M0 30C140 12 300 40 440 22S720 2 880 18 1180 40 1440 18" fill="none" stroke="#E3B25B" stroke-opacity=".5" />
+		<path d="M0 30C140 12 300 40 440 22S720 2 880 18 1180 40 1440 18" fill="none" stroke="#E3B25B" stroke-opacity=".5" stroke-dasharray="2 6" />
 	</svg>
 	<div class="wrap foot mono">
 		<span>SARndbox &amp; Vrui © Oliver Kreylos · GPL v2 · control panel under the same licence</span>
@@ -254,7 +258,7 @@
 
 <style>
 	.wrap {
-		max-width: 1200px;
+		max-width: 1248px;
 		margin: 0 auto;
 		padding: 0 24px;
 	}
@@ -263,8 +267,8 @@
 		scroll-margin-top: 68px;
 	}
 	section > .wrap {
-		padding-top: 112px;
-		padding-bottom: 112px;
+		padding-top: 80px;
+		padding-bottom: 80px;
 	}
 	.alt {
 		background: var(--ground-2);
@@ -334,6 +338,7 @@
 		min-height: 44px;
 		padding: 0 14px;
 		font-size: 13px;
+		white-space: nowrap;
 	}
 
 	/* hero */
@@ -343,7 +348,7 @@
 		border-top: 0;
 		overflow: hidden;
 	}
-	.hero-inner {
+	.hero > .hero-inner {
 		position: relative;
 		padding-top: 120px;
 		padding-bottom: 120px;
@@ -393,26 +398,32 @@
 		color: var(--muted);
 	}
 	.legend-row {
-		display: flex;
+		display: inline-flex;
+		max-width: 100%;
+		white-space: nowrap;
+		padding: 8px 12px;
+		background: rgb(14 19 17 / 0.86);
+		border: 1px solid var(--line);
+		border-radius: 4px;
 		align-items: center;
 		gap: 10px;
+	}
+	.legend-row svg {
+		min-width: 0;
 	}
 	.rise {
 		opacity: 0;
 		transform: translateY(10px);
-		animation: rise 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+		animation: rise 0.6s var(--ease-out) forwards;
 	}
 	.d1 {
-		animation-delay: 0.15s;
+		animation-delay: 80ms;
 	}
 	.d2 {
-		animation-delay: 0.3s;
+		animation-delay: 160ms;
 	}
 	.d3 {
-		animation-delay: 0.45s;
-	}
-	.led {
-		animation: blink 2.4s steps(1) infinite;
+		animation-delay: 240ms;
 	}
 
 	/* rig */
@@ -424,6 +435,12 @@
 	}
 	figure {
 		margin: 0;
+	}
+	figcaption {
+		display: none;
+		margin-top: 16px;
+		font-size: 14px;
+		color: var(--muted);
 	}
 	.intro {
 		margin: 0 0 32px;
@@ -499,18 +516,22 @@
 		padding-bottom: 0;
 	}
 	h3 {
-		margin: 8px 0 10px;
+		/* Centres the first line on the 56px marker. */
+		margin: 14px 0 10px;
 		font-size: 24px;
+		line-height: 1.2;
 		font-weight: 650;
 		color: var(--text-1);
 	}
 	.step p {
 		margin: 0 0 14px;
 		color: var(--text-2);
+		max-width: 56ch;
 	}
 	.step p.small {
 		font-size: 13px;
 		color: var(--muted);
+		max-width: none;
 	}
 	.media svg {
 		display: block;
@@ -518,6 +539,8 @@
 		height: auto;
 	}
 	.shot {
+		display: block;
+		transition: border-color 0.2s;
 		border: 1px solid var(--line-2);
 		border-radius: 6px;
 		overflow: hidden;
@@ -526,22 +549,15 @@
 	.shot img {
 		display: block;
 		width: 100%;
-		height: 300px;
-		object-fit: cover;
-		object-position: top;
+		height: auto;
+	}
+	.shot:hover {
+		border-color: var(--sand);
 	}
 	.pair {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: 12px;
-	}
-	.pair img {
-		height: 220px;
-	}
-	.ring {
-		transform-box: fill-box;
-		transform-origin: center;
-		animation: breathe 7s ease-in-out infinite;
 	}
 
 	/* footer */
@@ -552,10 +568,6 @@
 		display: block;
 		width: 100%;
 		height: 48px;
-	}
-	.flow {
-		stroke-dasharray: 2 6;
-		animation: flow 2.6s linear infinite reverse;
 	}
 	.foot {
 		padding-top: 24px;
@@ -578,33 +590,9 @@
 			transform: none;
 		}
 	}
-	@keyframes blink {
-		50% {
-			opacity: 0.25;
-		}
-	}
-	@keyframes breathe {
-		0%,
-		100% {
-			transform: scale(0.96);
-		}
-		50% {
-			transform: scale(1.04);
-		}
-	}
-	@keyframes flow {
-		to {
-			stroke-dashoffset: -20;
-		}
-	}
 	@media (prefers-reduced-motion: reduce) {
-		.rise,
-		.led,
-		.ring,
-		.flow {
-			animation: none;
-		}
 		.rise {
+			animation: none;
 			opacity: 1;
 			transform: none;
 		}
@@ -617,7 +605,7 @@
 		.rig {
 			grid-template-columns: minmax(0, 1fr);
 		}
-		.hero-inner {
+		.hero > .hero-inner {
 			padding-top: 64px;
 			padding-bottom: 96px;
 		}
@@ -625,8 +613,8 @@
 			padding: 28px 24px;
 		}
 		section > .wrap {
-			padding-top: 80px;
-			padding-bottom: 80px;
+			padding-top: 56px;
+			padding-bottom: 56px;
 		}
 		.step {
 			grid-template-columns: 44px minmax(0, 1fr);
@@ -636,6 +624,9 @@
 			width: 44px;
 			height: 44px;
 		}
+		h3 {
+			margin-top: 8px;
+		}
 		.media {
 			grid-column: 2;
 		}
@@ -644,6 +635,15 @@
 		.reqs,
 		.pair {
 			grid-template-columns: minmax(0, 1fr);
+		}
+		.tag {
+			display: none;
+		}
+		figcaption {
+			display: block;
+		}
+		.media svg text {
+			font-size: 18px;
 		}
 	}
 </style>
