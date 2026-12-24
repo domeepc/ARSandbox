@@ -1594,7 +1594,9 @@ void Sandbox::showPanelCallback(Misc::CallbackData* cbData)
 
 	/* Otherwise start one. Without this the menu entry does nothing whenever the
 	   panel happens not to be running, which is exactly when the user reaches for
-	   it. Detached via a double fork so the sandbox never has to reap it. */
+	   it. Detached via a double fork so the sandbox never has to reap it.
+	   A panel starts hidden, so frame() repeats the request once it connects. */
+	showPanelPending=true;
 	pid_t pid=fork();
 	if(pid==0)
 		{
@@ -1892,7 +1894,7 @@ const double Sandbox::captureRunTimeout=3.0;
 	 activeDem(0),
 	 mainMenu(0),pauseUpdatesToggle(0),waterControlDialog(0),
 	 waterSpeedSlider(0),waterMaxStepsSlider(0),frameRateTextField(0),waterAttenuationSlider(0),
-	 controlPipeFd(-1),statusPipeFd(-1),nextStatusTime(0.0),
+	 controlPipeFd(-1),statusPipeFd(-1),nextStatusTime(0.0),showPanelPending(false),
 	 pendingPlaneValid(false),numPendingCorners(0),
 	 scaleFactor(1.0),
 	 diskExtractor(0),calibrationFacade(0),calibratingProjector(false),backgroundCaptureDone(false),backgroundCaptureInFlight(false),backgroundReady(false),
@@ -3130,6 +3132,8 @@ bool isToken(const std::string& token,const char* pattern)
 		{
 		nextStatusTime=Vrui::getApplicationTime()+0.5;
 		sendStatus();
+		if(showPanelPending&&sendEvent("showPanel"))
+			showPanelPending=false;
 		}
 
 	if(frameRateTextField!=0&&Vrui::getWidgetManager()->isVisible(waterControlDialog))

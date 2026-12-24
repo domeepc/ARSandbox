@@ -249,6 +249,7 @@ class Sandbox:public Vrui::Application,public GLObject
 	std::string statusPipeName; // Name of an optional named pipe reporting state back to a control panel
 	int statusPipeFd; // File descriptor of the status pipe, or -1 while no panel is listening
 	double nextStatusTime; // Application time at which to send the next status update
+	bool showPanelPending; // Whether a panel was just started and still has to be told to show its window
 	void sendStatus(void); // Writes the current state to the status pipe, if a panel is listening
 	/* Base plane calibration. The sandbox measures its own geometry rather than
 	   relying on RawKinectViewer and a hand-edited layout file: it fits a plane
