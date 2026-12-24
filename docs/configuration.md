@@ -67,6 +67,7 @@ Written by QML `Settings` blocks (`QSettings` under the hood), keyed on the
 | `[controls]` | `contourLineSpacing`, `contourLineWidth`, `reliefStrength`, `sunAzimuth`, `sunElevation` |
 | `[water]` | `waterSpeed`, `waterMaxSteps`, `waterAttenuation` |
 | `[sealevel]` | `seaLevel` |
+| `[projector]` | `pointIndex` — position in the **Calibration points** list (0–5 for 6, 9, 12, 15, 18, 24), not the number of points |
 
 The panel reads two things out of the sandbox's own directory to decide what has
 been calibrated: `ProjectorMatrix.dat` (existence and mtime) and `BoxLayout.txt`
@@ -92,10 +93,11 @@ corresponding key from both `LiveSettings.cfg` and the panel's `.conf`.
 
 `/usr/local/etc/Vrui-8.0/` for a from-source install; `/opt/arsandbox/etc/Vrui-8.0/`
 for a packaged one. The panel looks for `Kinect-3.10/` under `$SANDBOX_DIR/etc/Vrui-8.0`
-first and falls back to `/usr/local`. The package's post-install hook makes both
-this directory and `SARndbox-2.8/` writable by everyone, for the same reason
-`install.sh` chowns them: the calibrations are written by the user running the
-sandbox, not by root.
+first and falls back to `/usr/local`. The package's post-install hook gives both
+this directory and `SARndbox-2.8/` to the account that installed the package
+(`SUDO_UID` or `PKEXEC_UID`), because the calibrations are written by the user
+running the sandbox, not by root. Installed from a root shell, they stay
+root-owned and the hook prints the `chown` to run.
 
 | File | Written by | Purpose |
 |------|-----------|---------|
