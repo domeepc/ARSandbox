@@ -1,4 +1,21 @@
+<script>
+	import { onMount } from 'svelte';
+
+	/** @type {SVGSVGElement} */
+	let svg;
+	let visible = $state(false);
+
+	// The beams run for under five seconds, so start them when they can be seen.
+	onMount(() => {
+		const io = new IntersectionObserver(([e]) => (visible = e.isIntersecting), { threshold: 0.4 });
+		io.observe(svg);
+		return () => io.disconnect();
+	});
+</script>
+
 <svg
+	bind:this={svg}
+	class={{ visible }}
 	viewBox="0 0 560 400"
 	role="img"
 	aria-label="Side view of the rig: a Kinect and a projector mounted above a box of sand, the Kinect reading depth and the projector casting the map down onto the sand."
@@ -27,7 +44,7 @@
 	<circle cx="182" cy="60" r="4" fill="none" stroke="#5EC2C9" stroke-width="1.4" />
 	<circle cx="205" cy="60" r="4" fill="none" stroke="#C9C4B6" stroke-width="1.4" />
 	<circle cx="228" cy="60" r="4" fill="none" stroke="#5EC2C9" stroke-width="1.4" />
-	<circle class="led" cx="244" cy="60" r="1.6" fill="#7BD88F" />
+	<circle cx="244" cy="60" r="1.6" fill="#7BD88F" />
 
 	<!-- sand box -->
 	<path
@@ -46,14 +63,14 @@
 
 	<!-- callouts -->
 	<g class="callouts">
-		<path d="M158 60H118V112H40" fill="none" stroke="#5EC2C9" stroke-opacity=".6" />
+		<path d="M158 60H150V112H40" fill="none" stroke="#5EC2C9" stroke-opacity=".6" />
 		<text x="40" y="104" fill="#5EC2C9">01 KINECT v1</text>
 		<text x="40" y="128" fill="#9AA39C">reads depth</text>
-		<path d="M384 68H430V112H520" fill="none" stroke="#E3B25B" stroke-opacity=".6" />
+		<path d="M384 68H404V112H520" fill="none" stroke="#E3B25B" stroke-opacity=".6" />
 		<text x="520" y="104" fill="#E3B25B" text-anchor="end">03 PROJECTOR</text>
 		<text x="520" y="128" fill="#9AA39C" text-anchor="end">paints it back</text>
 		<path d="M280 352V384" stroke="#9AA39C" stroke-opacity=".5" />
-		<text x="292" y="380" fill="#C9C4B6">02 SAND · water pools in the dip</text>
+		<text x="292" y="380" fill="#C9C4B6">02 SAND · water pools here</text>
 	</g>
 </svg>
 
@@ -65,35 +82,37 @@
 	}
 	.callouts {
 		font-family: var(--mono);
-		font-size: 11px;
+		font-size: 13px;
 		letter-spacing: 1px;
 	}
 	.beam {
 		stroke-dasharray: 3 7;
-		animation: flow 1.4s linear infinite;
+	}
+	.visible .beam {
+		animation: flow 2.4s linear 2;
 	}
 	.beam.slow {
 		stroke-dasharray: 2 6;
-		animation-duration: 2.6s;
-		animation-direction: reverse;
 	}
-	.led {
-		animation: blink 2.4s steps(1) infinite;
+	.visible .beam.slow {
+		animation: flow 4.8s linear reverse;
 	}
+	/* A multiple of both dash periods (10 and 8), so the loop has no seam. */
 	@keyframes flow {
 		to {
-			stroke-dashoffset: -20;
-		}
-	}
-	@keyframes blink {
-		50% {
-			opacity: 0.25;
+			stroke-dashoffset: -40;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.beam,
-		.led {
+		.visible .beam,
+		.visible .beam.slow {
 			animation: none;
+		}
+	}
+	/* Too small to read here; the page shows a caption instead. */
+	@media (max-width: 520px) {
+		.callouts {
+			display: none;
 		}
 	}
 </style>

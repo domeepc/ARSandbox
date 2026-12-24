@@ -9,7 +9,7 @@
 </script>
 
 <svg class="terrain" viewBox="-40 20 1440 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-	<g class="drift">
+	<g>
 		<g class="bands">
 			{#each hillA as d, i}<path {d} fill={BANDS[i]} fill-opacity={OPACITY[i]} />{/each}
 			{#each hillB as d, i}<path {d} fill={BANDS[i]} fill-opacity={OPACITY[i]} />{/each}
@@ -52,16 +52,13 @@
 		opacity: 0;
 		animation: fade 2.4s ease forwards 0.6s;
 	}
-	.drift {
-		animation: drift 22s ease-in-out infinite alternate;
-	}
 	.breathe {
 		transform-box: fill-box;
 		transform-origin: center;
-		animation: breathe 7s ease-in-out infinite;
+		animation: breathe 4.4s ease-in-out;
 	}
 	.breathe.late {
-		animation-delay: 1.2s;
+		animation-delay: 0.4s;
 	}
 	.labels {
 		font-family: var(--mono);
@@ -80,16 +77,7 @@
 			opacity: 1;
 		}
 	}
-	@keyframes drift {
-		to {
-			transform: translate(-14px, 8px);
-		}
-	}
 	@keyframes breathe {
-		0%,
-		100% {
-			transform: scale(0.96);
-		}
 		50% {
 			transform: scale(1.04);
 		}
@@ -97,7 +85,6 @@
 	@media (prefers-reduced-motion: reduce) {
 		.trace path,
 		.bands path,
-		.drift,
 		.breathe {
 			animation: none;
 		}
