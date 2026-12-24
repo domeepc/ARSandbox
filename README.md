@@ -258,8 +258,8 @@ the adjacent shader-rebuild counter.
 640×480 grid gave cells 1.67× longer along one axis. It is now 512×643 —
 square cells, and 0.86× the work of the stock grid.
 
-**Depth filter retuned** — 15 averaging slots instead of 30, halving latency from
-about 1.0 s to 0.5 s.
+**Depth filter retuned** — 8 averaging slots instead of 30, cutting latency from
+about 1.0 s to 0.27 s.
 
 **Live control** of contour width, relief strength, sun direction, pause and the
 whole calibration flow, over the control pipe.

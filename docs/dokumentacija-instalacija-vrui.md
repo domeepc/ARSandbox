@@ -817,12 +817,12 @@ nepromijenjena.
 
 ## B.3. Filtriranje dubinske slike
 
-Zadane vrijednosti filtra (30 spremišnih mjesta, histereza 0,1 cm) davale su mirnu, ali
+Zadane vrijednosti filtra (30 spremišnih mjesta, histereza 0,1) davale su mirnu, ali
 tromu površinu: 30 slika pri 30 Hz odgovara punoj sekundi kašnjenja, a budući da se
 nestabilni slikovni elementi zamrzavaju na prethodnoj vrijednosti umjesto da se postupno
 mijenjaju, preoblikovanje pijeska rezultiralo je sekundom zastarjelog prikaza nakon koje
-bi uslijedio skok. Broj spremišnih mjesta smanjen je na 15, čime kašnjenje pada na
-približno 0,5 s, a histereza na 0,05 cm.
+bi uslijedio skok. Broj spremišnih mjesta smanjen je na 8, čime kašnjenje pada na
+približno 0,27 s, a histereza na 0,05 jedinica sirove dubine.
 
 Pritom je utvrđeno ograničenje koje je potrebno poštovati: filtar zbraja kvadrate
 vrijednosti u 32-bitnom cijelom broju bez predznaka, pa test stabilnosti prelijeva

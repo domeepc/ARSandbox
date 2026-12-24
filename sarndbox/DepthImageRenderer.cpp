@@ -45,7 +45,7 @@ Methods of class DepthImageRenderer::DataItem:
 DepthImageRenderer::DataItem::DataItem(void)
 	:vertexBuffer(0),indexBuffer(0),
 	 depthTexture(0),depthTextureVersion(0),
-	 depthShader(0),elevationShader(0)
+	 elevationShader(0)
 	{
 	/* Initialize all required extensions: */
 	GLARBFragmentShader::initExtension();
@@ -69,7 +69,6 @@ DepthImageRenderer::DataItem::~DataItem(void)
 	glDeleteBuffersARB(1,&vertexBuffer);
 	glDeleteBuffersARB(1,&indexBuffer);
 	glDeleteTextures(1,&depthTexture);
-	glDeleteObjectARB(depthShader);
 	glDeleteObjectARB(elevationShader);
 	}
 
@@ -152,11 +151,6 @@ void DepthImageRenderer::initContext(GLContextData& contextData) const
 	glTexParameteri(GL_TEXTURE_RECTANGLE_ARB,GL_TEXTURE_WRAP_T,GL_CLAMP);
 	glTexImage2D(GL_TEXTURE_RECTANGLE_ARB,0,GL_LUMINANCE32F_ARB,depthImageSize[0],depthImageSize[1],0,GL_LUMINANCE,GL_FLOAT,0);
 	glBindTexture(GL_TEXTURE_RECTANGLE_ARB,0);
-	
-	/* Create the depth rendering shader: */
-	dataItem->depthShader=linkVertexAndFragmentShader("SurfaceDepthShader");
-	dataItem->depthShaderUniforms[0]=glGetUniformLocationARB(dataItem->depthShader,"depthSampler");
-	dataItem->depthShaderUniforms[1]=glGetUniformLocationARB(dataItem->depthShader,"projectionModelviewDepthProjection");
 	
 	/* Create the elevation rendering shader: */
 	dataItem->elevationShader=linkVertexAndFragmentShader("SurfaceElevationShader");
@@ -298,55 +292,6 @@ void DepthImageRenderer::renderSurfaceTemplate(GLContextData& contextData) const
 	/* Unbind the vertex and index buffers: */
 	glBindBufferARB(GL_ARRAY_BUFFER_ARB,0);
 	glBindBufferARB(GL_ELEMENT_ARRAY_BUFFER_ARB,0);
-	}
-
-void DepthImageRenderer::renderDepth(const PTransform& projectionModelview,GLContextData& contextData) const
-	{
-	/* Get the data item: */
-	DataItem* dataItem=contextData.retrieveDataItem<DataItem>(this);
-	
-	/* Bind the depth rendering shader: */
-	glUseProgramObjectARB(dataItem->depthShader);
-	
-	/* Bind the vertex and index buffers: */
-	glBindBufferARB(GL_ARRAY_BUFFER_ARB,dataItem->vertexBuffer);
-	glBindBufferARB(GL_ELEMENT_ARRAY_BUFFER_ARB,dataItem->indexBuffer);
-	
-	/* Bind the depth image texture: */
-	glActiveTextureARB(GL_TEXTURE0_ARB);
-	glBindTexture(GL_TEXTURE_RECTANGLE_ARB,dataItem->depthTexture);
-	
-	/* Check if the texture is outdated: */
-	if(dataItem->depthTextureVersion!=depthImageVersion)
-		{
-		/* Upload the new depth texture: */
-		glTexSubImage2D(GL_TEXTURE_RECTANGLE_ARB,0,0,0,depthImageSize[0],depthImageSize[1],GL_LUMINANCE,GL_FLOAT,depthImage.getData<GLfloat>());
-		
-		/* Mark the depth texture as current: */
-		dataItem->depthTextureVersion=depthImageVersion;
-		}
-	glUniform1iARB(dataItem->depthShaderUniforms[0],0); // Tell the shader that the depth texture is in texture unit 0
-	
-	/* Upload the combined projection, modelview, and depth projection matrix: */
-	PTransform pmvdp=projectionModelview;
-	pmvdp*=depthProjection;
-	glUniformARB(dataItem->depthShaderUniforms[1],pmvdp);
-	
-	/* Draw the surface: */
-	GLVertexArrayParts::enable(Vertex::getPartsMask());
-	glVertexPointer(static_cast<const Vertex*>(0));
-	GLuint* indexPtr=0;
-	for(unsigned int y=1;y<depthImageSize[1];++y,indexPtr+=depthImageSize[0]*2)
-		glDrawElements(GL_QUAD_STRIP,depthImageSize[0]*2,GL_UNSIGNED_INT,indexPtr);
-	GLVertexArrayParts::disable(Vertex::getPartsMask());
-	
-	/* Unbind all textures and buffers: */
-	glBindTexture(GL_TEXTURE_RECTANGLE_ARB,0);
-	glBindBufferARB(GL_ARRAY_BUFFER_ARB,0);
-	glBindBufferARB(GL_ELEMENT_ARRAY_BUFFER_ARB,0);
-	
-	/* Unbind the depth rendering shader: */
-	glUseProgramObjectARB(0);
 	}
 
 void DepthImageRenderer::renderElevation(const PTransform& projectionModelview,GLContextData& contextData) const

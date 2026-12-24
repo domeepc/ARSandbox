@@ -101,13 +101,6 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 #include <Kinect/DirectFrameSource.h>
 #include <Kinect/OpenDirectFrameSource.h>
 
-#define SAVEDEPTH 0
-
-#if SAVEDEPTH
-#include <Images/RGBImage.h>
-#include <Images/WriteImageFile.h>
-#endif
-
 #include "FrameFilter.h"
 #include "DepthImageRenderer.h"
 #include "ElevationColorMap.h"
@@ -129,8 +122,7 @@ Methods of class Sandbox::DataItem:
 **********************************/
 
 Sandbox::DataItem::DataItem(void)
-	:waterTableTime(0.0),
-	 shadowFramebufferObject(0),shadowDepthTextureObject(0)
+	:waterTableTime(0.0)
 	{
 	/* Check if all required extensions are supported: */
 	bool supported=GLEXTFramebufferObject::isSupported();
@@ -157,13 +149,6 @@ Sandbox::DataItem::DataItem(void)
 	GLARBMultitexture::initExtension();
 	}
 
-Sandbox::DataItem::~DataItem(void)
-	{
-	/* Delete all shaders, buffers, and texture objects: */
-	glDeleteFramebuffersEXT(1,&shadowFramebufferObject);
-	glDeleteTextures(1,&shadowDepthTextureObject);
-	}
-
 /****************************************
 Methods of class Sandbox::RenderSettings:
 ****************************************/
@@ -171,7 +156,6 @@ Methods of class Sandbox::RenderSettings:
 Sandbox::RenderSettings::RenderSettings(void)
 	:fixProjectorView(false),projectorTransform(PTransform::identity),projectorTransformValid(false),
 	 hillshade(false),surfaceMaterial(GLMaterial::Color(1.0f,1.0f,1.0f)),
-	 useShadows(false),
 	 elevationColorMap(0),
 	 useContourLines(true),contourLineSpacing(0.75f),contourLineWidth(1.6f),reliefStrength(0.35f),
 	 renderWaterSurface(false),waterOpacity(2.0f),
@@ -189,7 +173,6 @@ Sandbox::RenderSettings::RenderSettings(void)
 Sandbox::RenderSettings::RenderSettings(const Sandbox::RenderSettings& source)
 	:fixProjectorView(source.fixProjectorView),projectorTransform(source.projectorTransform),projectorTransformValid(source.projectorTransformValid),
 	 hillshade(source.hillshade),surfaceMaterial(source.surfaceMaterial),
-	 useShadows(source.useShadows),
 	 elevationColorMap(source.elevationColorMap!=0?new ElevationColorMap(*source.elevationColorMap):0),
 	 useContourLines(source.useContourLines),contourLineSpacing(source.contourLineSpacing),contourLineWidth(source.contourLineWidth),reliefStrength(source.reliefStrength),
 	 renderWaterSurface(source.renderWaterSurface),waterOpacity(source.waterOpacity),
@@ -835,9 +818,7 @@ void Sandbox::writeSandboxLayout(void)
 
 	try
 		{
-		rename(sandboxLayoutFileName.c_str(),(sandboxLayoutFileName+".bak").c_str());
-
-		std::ofstream layout(sandboxLayoutFileName.c_str());
+		std::ofstream layout((sandboxLayoutFileName+".new").c_str());
 		layout<<Misc::ValueCoder<Plane>::encode(filePlane)<<std::endl;
 		for(int i=0;i<4;++i)
 			layout<<Misc::ValueCoder<Point>::encode(fileCorners[i])<<std::endl;
@@ -847,6 +828,7 @@ void Sandbox::writeSandboxLayout(void)
 		   into the old layout: */
 		if(!layout)
 			throw std::runtime_error(strerror(errno));
+		replaceFile(sandboxLayoutFileName);
 		}
 	catch(const std::runtime_error& err)
 		{
@@ -1368,138 +1350,23 @@ void Sandbox::backgroundCaptureCallback(Kinect::DirectFrameSource&)
 		return;
 		}
 
-	/* Build the least-squares system for the 3x4 homography mapping camera space
-	   to projector image space. Each tie point contributes two equations. */
-	Math::Matrix a(12,12,0.0);
-	for(std::vector<TiePoint>::iterator tpIt=tiePoints.begin();tpIt!=tiePoints.end();++tpIt)
-		{
-		double eq[2][12];
-		eq[0][0]=tpIt->o[0];  eq[0][1]=tpIt->o[1];  eq[0][2]=tpIt->o[2];  eq[0][3]=1.0;
-		eq[0][4]=0.0;         eq[0][5]=0.0;         eq[0][6]=0.0;         eq[0][7]=0.0;
-		eq[0][8]=-tpIt->p[0]*tpIt->o[0];
-		eq[0][9]=-tpIt->p[0]*tpIt->o[1];
-		eq[0][10]=-tpIt->p[0]*tpIt->o[2];
-		eq[0][11]=-tpIt->p[0];
-
-		eq[1][0]=0.0;         eq[1][1]=0.0;         eq[1][2]=0.0;         eq[1][3]=0.0;
-		eq[1][4]=tpIt->o[0];  eq[1][5]=tpIt->o[1];  eq[1][6]=tpIt->o[2];  eq[1][7]=1.0;
-		eq[1][8]=-tpIt->p[1]*tpIt->o[0];
-		eq[1][9]=-tpIt->p[1]*tpIt->o[1];
-		eq[1][10]=-tpIt->p[1]*tpIt->o[2];
-		eq[1][11]=-tpIt->p[1];
-
-		for(int row=0;row<2;++row)
-			for(unsigned int i=0;i<12;++i)
-				for(unsigned int j=0;j<12;++j)
-					a(i,j)+=eq[row][i]*eq[row][j];
-		}
-
-	/* The solution is the eigenvector belonging to the smallest eigenvalue: */
-	std::pair<Math::Matrix,Math::Matrix> qe=a.jacobiIteration();
-	unsigned int minEIndex=0;
-	double minE=Math::abs(qe.second(0,0));
-	for(unsigned int i=1;i<12;++i)
-		if(minE>Math::abs(qe.second(i,0)))
-			{
-			minEIndex=i;
-			minE=Math::abs(qe.second(i,0));
-			}
-
-	Math::Matrix hom(3,4);
-	for(int i=0;i<3;++i)
-		for(int j=0;j<4;++j)
-			hom(i,j)=qe.first(i*4+j,minEIndex);
-
-	/* Scale so projected weights are a positive distance from the projector.
-	   Mixed signs mean the tie points straddle the projector's plane, which
-	   cannot happen for a real capture and indicates a bad set. */
-	double wLen=Math::sqrt(Math::sqr(hom(2,0))+Math::sqr(hom(2,1))+Math::sqr(hom(2,2)));
-	int numNegativeWeights=0;
-	for(std::vector<TiePoint>::iterator tpIt=tiePoints.begin();tpIt!=tiePoints.end();++tpIt)
-		{
-		double w=hom(2,3);
-		for(int j=0;j<3;++j)
-			w+=hom(2,j)*tpIt->o[j];
-		if(w<0.0)
-			++numNegativeWeights;
-		}
-	if(numNegativeWeights!=0&&numNegativeWeights!=int(tiePoints.size()))
+	/* The residual, in projector pixels, is the honest measure of whether the
+	   capture was any good, and worth reporting rather than silently accepting: */
+	Math::Matrix projection(4,4);
+	double res;
+	if(!solveProjection(tiePoints,projectorImageSize[0],projectorImageSize[1],projection,res))
 		{
 		sendEvent("calibrationFailed projector inconsistentWeights");
-		std::cerr<<"Projector calibration rejected: "<<numNegativeWeights<<" of "<<tiePoints.size()
+		std::cerr<<"Projector calibration rejected: some of the "<<tiePoints.size()
 		         <<" targets solved to the far side of the projector's plane, which cannot happen "
 		         <<"for a real capture. Usually one or more points locked onto something other "
 		         <<"than the disk -- a hand, or the box rim."<<std::endl;
 		return;
 		}
-	if(numNegativeWeights>0)
-		wLen=-wLen;
-	for(int i=0;i<3;++i)
-		for(int j=0;j<4;++j)
-			hom(i,j)/=wLen;
 
-	/* Residual in projector pixels: the honest measure of whether the capture was
-	   any good, and worth reporting rather than silently accepting. */
-	double res=0.0;
-	for(std::vector<TiePoint>::iterator tpIt=tiePoints.begin();tpIt!=tiePoints.end();++tpIt)
-		{
-		Math::Matrix op(4,1);
-		for(int i=0;i<3;++i)
-			op(i)=tpIt->o[i];
-		op(3)=1.0;
-		Math::Matrix pp=hom*op;
-		for(int i=0;i<2;++i)
-			pp(i)/=pp(2);
-		res+=Math::sqr(pp(0)-tpIt->p[0])+Math::sqr(pp(1)-tpIt->p[1]);
-		}
-	res=Math::sqrt(res/double(tiePoints.size()));
-
-	/* Expand the 3x4 homography into a full 4x4 projection: */
-	Math::Matrix projection(4,4);
-	for(unsigned int i=0;i<2;++i)
-		for(unsigned int j=0;j<4;++j)
-			projection(i,j)=hom(i,j);
-	for(unsigned int j=0;j<3;++j)
-		projection(2,j)=0.0;
-	projection(2,3)=-1.0;
-	for(unsigned int j=0;j<4;++j)
-		projection(3,j)=hom(2,j);
-
-	/* Map the tie points' depth range into clip space, with a margin so surfaces
-	   somewhat outside the calibrated volume are still drawn: */
-	Math::Interval<double> zRange=Math::Interval<double>::empty;
-	for(std::vector<TiePoint>::iterator tpIt=tiePoints.begin();tpIt!=tiePoints.end();++tpIt)
-		{
-		Math::Matrix op(4,1);
-		for(int i=0;i<3;++i)
-			op(i)=double(tpIt->o[i]);
-		op(3)=1.0;
-		Math::Matrix pp=projection*op;
-		zRange.addValue(pp(2)/pp(3));
-		}
-	zRange=Math::Interval<double>(zRange.getMin()*2.0,zRange.getMax()*0.5);
-
-	Math::Matrix invViewport(4,4,1.0);
-	invViewport(0,0)=2.0/double(projectorImageSize[0]);
-	invViewport(0,3)=-1.0;
-	invViewport(1,1)=2.0/double(projectorImageSize[1]);
-	invViewport(1,3)=-1.0;
-	invViewport(2,2)=2.0/(zRange.getSize());
-	invViewport(2,3)=-2.0*zRange.getMin()/(zRange.getSize())-1.0;
-	projection=invViewport*projection;
-
-	/* Write the matrix in the little-endian row-major layout the renderer reads: */
 	try
 		{
-		/* Keep the previous matrix, as the layout writer does: a calibration that
-		   turns out worse than the one it replaced is otherwise unrecoverable. */
-		rename(projectionMatrixFileName.c_str(),(projectionMatrixFileName+".bak").c_str());
-
-		IO::FilePtr projFile=IO::openFile(projectionMatrixFileName.c_str(),IO::File::WriteOnly);
-		projFile->setEndianness(Misc::LittleEndian);
-		for(int i=0;i<4;++i)
-			for(int j=0;j<4;++j)
-				projFile->write<double>(projection(i,j));
+		saveProjection(projectionMatrixFileName,projection);
 		}
 	catch(const std::runtime_error& err)
 		{
@@ -1833,10 +1700,6 @@ void printUsage(void)
 	std::cout<<"     Disables hill shading"<<std::endl;
 	std::cout<<"  -uhs"<<std::endl;
 	std::cout<<"     Enables hill shading"<<std::endl;
-	std::cout<<"  -ns"<<std::endl;
-	std::cout<<"     Disables shadows"<<std::endl;
-	std::cout<<"  -us"<<std::endl;
-	std::cout<<"     Enables shadows"<<std::endl;
 	std::cout<<"  -nhm"<<std::endl;
 	std::cout<<"     Disables elevation color mapping"<<std::endl;
 	std::cout<<"  -uhm [elevation color map file name]"<<std::endl;
@@ -1956,7 +1819,10 @@ const double Sandbox::captureRunTimeout=3.0;
 	wtSize[1]=480;
 	wtSize=cfg.retrieveValue<Misc::FixedArray<unsigned int,2> >("./waterTableSize",wtSize);
 	waterSpeed=cfg.retrieveValue<double>("./waterSpeed",1.0);
-	waterSpeed=liveCfg.retrieveValue<double>("./waterSpeed",waterSpeed);
+	/* A zero saved from the panel's slider means paused. Taken literally here it
+	   would start a sandbox without any water, which the slider cannot undo: */
+	if(waterSpeed>0.0)
+		waterSpeed=Math::max(liveCfg.retrieveValue<double>("./waterSpeed",waterSpeed),0.001);
 	waterMaxSteps=cfg.retrieveValue<unsigned int>("./waterMaxSteps",30U);
 	waterMaxSteps=liveCfg.retrieveValue<unsigned int>("./waterMaxSteps",waterMaxSteps);
 	/* WaterTable2's own compiled-in default, expressed in the inverted "how much
@@ -2142,10 +2008,6 @@ const double Sandbox::captureRunTimeout=3.0;
 				renderSettings.back().hillshade=false;
 			else if(strcasecmp(argv[i]+1,"uhs")==0)
 				renderSettings.back().hillshade=true;
-			else if(strcasecmp(argv[i]+1,"ns")==0)
-				renderSettings.back().useShadows=false;
-			else if(strcasecmp(argv[i]+1,"us")==0)
-				renderSettings.back().useShadows=true;
 			else if(strcasecmp(argv[i]+1,"nhm")==0)
 				{
 				delete renderSettings.back().elevationColorMap;
@@ -2459,7 +2321,9 @@ const double Sandbox::captureRunTimeout=3.0;
 		addWaterFunctionRegistered=true;
 		}
 	
-	if(useRemoteServer)
+	if(useRemoteServer&&waterTable==0)
+		Misc::consoleError("Sandbox: Remote server needs the water simulation, which is disabled");
+	else if(useRemoteServer)
 		{
 		/* Create a remote server: */
 		try
@@ -3264,7 +3128,7 @@ void Sandbox::display(GLContextData& contextData) const
 		/* Run the water flow simulation's main pass: */
 		GLfloat totalTimeStep=GLfloat(Vrui::getFrameTime()*waterSpeed);
 		unsigned int numSteps=0;
-		while(numSteps<waterMaxSteps-1U&&totalTimeStep>1.0e-8f)
+		while(numSteps<waterMaxSteps&&totalTimeStep>1.0e-8f)
 			{
 			/* Run with a self-determined time step to maintain stability: */
 			waterTable->setMaxStepSize(totalTimeStep);
@@ -3342,176 +3206,8 @@ void Sandbox::display(GLContextData& contextData) const
 			glMaterial(GLMaterialEnums::FRONT,rs.surfaceMaterial);
 			}
 
-		#if 0
-	if(rs.hillshade&&rs.useShadows)
-		{
-		/* Set up OpenGL state: */
-		glPushAttrib(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_ENABLE_BIT|GL_POLYGON_BIT);
-		
-		GLLightTracker& lt=*contextData.getLightTracker();
-		
-		/* Save the currently-bound frame buffer and viewport: */
-		GLint currentFrameBuffer;
-		glGetIntegerv(GL_FRAMEBUFFER_BINDING_EXT,&currentFrameBuffer);
-		GLint currentViewport[4];
-		glGetIntegerv(GL_VIEWPORT,currentViewport);
-		
-		/*******************************************************************
-		First rendering pass: Global ambient illumination only
-		*******************************************************************/
-		
-		/* Draw the surface mesh: */
-		surfaceRenderer->glRenderGlobalAmbientHeightMap(dataItem->heightColorMapObject,contextData);
-		
-		/*******************************************************************
-		Second rendering pass: Add local illumination for every light source
-		*******************************************************************/
-		
-		/* Enable additive rendering: */
-		glEnable(GL_BLEND);
-		glBlendFunc(GL_ONE,GL_ONE);
-		glDepthFunc(GL_LEQUAL);
-		glDepthMask(GL_FALSE);
-		
-		for(int lightSourceIndex=0;lightSourceIndex<lt.getMaxNumLights();++lightSourceIndex)
-			if(lt.getLightState(lightSourceIndex).isEnabled())
-				{
-				/***************************************************************
-				First step: Render to the light source's shadow map
-				***************************************************************/
-				
-				/* Set up OpenGL state to render to the shadow map: */
-				glBindFramebufferEXT(GL_FRAMEBUFFER_EXT,dataItem->shadowFramebufferObject);
-				glViewport(0,0,dataItem->shadowBufferSize[0],dataItem->shadowBufferSize[1]);
-				glDepthMask(GL_TRUE);
-				glClear(GL_DEPTH_BUFFER_BIT);
-				glCullFace(GL_FRONT);
-				
-				/*************************************************************
-				Calculate the shadow projection matrix:
-				*************************************************************/
-				
-				/* Get the light source position in eye space: */
-				Geometry::HVector<float,3> lightPosEc;
-				glGetLightfv(GL_LIGHT0+lightSourceIndex,GL_POSITION,lightPosEc.getComponents());
-				
-				/* Transform the light source position to camera space: */
-				Vrui::ONTransform::HVector lightPosCc=Vrui::getDisplayState(contextData).modelviewNavigational.inverseTransform(Vrui::ONTransform::HVector(lightPosEc));
-				
-				/* Calculate the direction vector from the center of the bounding box to the light source: */
-				Point bboxCenter=Geometry::mid(bbox.min,bbox.max);
-				Vrui::Vector lightDirCc=Vrui::Vector(lightPosCc.getComponents())-Vrui::Vector(bboxCenter.getComponents())*lightPosCc[3];
-				
-				/* Build a transformation that aligns the light direction with the positive z axis: */
-				Vrui::ONTransform shadowModelview=Vrui::ONTransform::rotate(Vrui::Rotation::rotateFromTo(lightDirCc,Vrui::Vector(0,0,1)));
-				shadowModelview*=Vrui::ONTransform::translateToOriginFrom(bboxCenter);
-				
-				/* Create a projection matrix, based on whether the light is positional or directional: */
-				PTransform shadowProjection(0.0);
-				if(lightPosEc[3]!=0.0f)
-					{
-					/* Modify the modelview transformation such that the light source is at the origin: */
-					shadowModelview.leftMultiply(Vrui::ONTransform::translate(Vrui::Vector(0,0,-lightDirCc.mag())));
-					
-					/***********************************************************
-					Create a perspective projection:
-					***********************************************************/
-					
-					/* Calculate the perspective bounding box of the surface bounding box in eye space: */
-					Box pBox=Box::empty;
-					for(int i=0;i<8;++i)
-						{
-						Point bc=shadowModelview.transform(bbox.getVertex(i));
-						pBox.addPoint(Point(-bc[0]/bc[2],-bc[1]/bc[2],-bc[2]));
-						}
-					
-					/* Upload the frustum matrix: */
-					double l=pBox.min[0]*pBox.min[2];
-					double r=pBox.max[0]*pBox.min[2];
-					double b=pBox.min[1]*pBox.min[2];
-					double t=pBox.max[1]*pBox.min[2];
-					double n=pBox.min[2];
-					double f=pBox.max[2];
-					shadowProjection.getMatrix()(0,0)=2.0*n/(r-l);
-					shadowProjection.getMatrix()(0,2)=(r+l)/(r-l);
-					shadowProjection.getMatrix()(1,1)=2.0*n/(t-b);
-					shadowProjection.getMatrix()(1,2)=(t+b)/(t-b);
-					shadowProjection.getMatrix()(2,2)=-(f+n)/(f-n);
-					shadowProjection.getMatrix()(2,3)=-2.0*f*n/(f-n);
-					shadowProjection.getMatrix()(3,2)=-1.0;
-					}
-				else
-					{
-					/***********************************************************
-					Create a perspective projection:
-					***********************************************************/
-					
-					/* Transform the bounding box with the modelview transformation: */
-					Box bboxEc=bbox;
-					bboxEc.transform(shadowModelview);
-					
-					/* Upload the ortho matrix: */
-					double l=bboxEc.min[0];
-					double r=bboxEc.max[0];
-					double b=bboxEc.min[1];
-					double t=bboxEc.max[1];
-					double n=-bboxEc.max[2];
-					double f=-bboxEc.min[2];
-					shadowProjection.getMatrix()(0,0)=2.0/(r-l);
-					shadowProjection.getMatrix()(0,3)=-(r+l)/(r-l);
-					shadowProjection.getMatrix()(1,1)=2.0/(t-b);
-					shadowProjection.getMatrix()(1,3)=-(t+b)/(t-b);
-					shadowProjection.getMatrix()(2,2)=-2.0/(f-n);
-					shadowProjection.getMatrix()(2,3)=-(f+n)/(f-n);
-					shadowProjection.getMatrix()(3,3)=1.0;
-					}
-				
-				/* Multiply the shadow modelview matrix onto the shadow projection matrix: */
-				shadowProjection*=shadowModelview;
-				
-				/* Draw the surface into the shadow buffer: */
-				surfaceRenderer->glRenderDepthOnly(shadowProjection,contextData);
-				
-				/* Reset OpenGL state: */
-				glBindFramebufferEXT(GL_FRAMEBUFFER_EXT,currentFrameBuffer);
-				glViewport(currentViewport[0],currentViewport[1],currentViewport[2],currentViewport[3]);
-				glCullFace(GL_BACK);
-				glDepthMask(GL_FALSE);
-				
-				#if SAVEDEPTH
-				/* Save the depth image: */
-				{
-				glBindTexture(GL_TEXTURE_2D,dataItem->shadowDepthTextureObject);
-				GLfloat* depthTextureImage=new GLfloat[dataItem->shadowBufferSize[1]*dataItem->shadowBufferSize[0]];
-				glGetTexImage(GL_TEXTURE_2D,0,GL_DEPTH_COMPONENT,GL_FLOAT,depthTextureImage);
-				glBindTexture(GL_TEXTURE_2D,0);
-				Images::RGBImage dti(dataItem->shadowBufferSize[0],dataItem->shadowBufferSize[1]);
-				GLfloat* dtiPtr=depthTextureImage;
-				Images::RGBImage::Color* ciPtr=dti.modifyPixels();
-				for(int y=0;y<dataItem->shadowBufferSize[1];++y)
-					for(int x=0;x<dataItem->shadowBufferSize[0];++x,++dtiPtr,++ciPtr)
-						{
-						GLColor<GLfloat,3> tc(*dtiPtr,*dtiPtr,*dtiPtr);
-						*ciPtr=tc;
-						}
-				delete[] depthTextureImage;
-				Images::writeImageFile(dti,"DepthImage.png");
-				}
-				#endif
-				
-				/* Draw the surface using the shadow texture: */
-				rs.surfaceRenderer->glRenderShadowedIlluminatedHeightMap(dataItem->heightColorMapObject,dataItem->shadowDepthTextureObject,shadowProjection,contextData);
-				}
-		
-		/* Reset OpenGL state: */
-		glPopAttrib();
-		}
-	else
-	#endif
-		{
 		/* Render the surface in a single pass: */
 		rs.surfaceRenderer->renderSinglePass(ds.viewport,projection,ds.modelviewNavigational,contextData);
-		}
 	
 	if(rs.waterRenderer!=0)
 		{
@@ -3635,40 +3331,6 @@ void Sandbox::initContext(GLContextData& contextData) const
 	/* Create a data item and add it to the context: */
 	DataItem* dataItem=new DataItem;
 	contextData.addDataItem(this,dataItem);
-	
-	{
-	/* Save the currently bound frame buffer: */
-	GLint currentFrameBuffer;
-	glGetIntegerv(GL_FRAMEBUFFER_BINDING_EXT,&currentFrameBuffer);
-	
-	/* Set the default shadow buffer size: */
-	dataItem->shadowBufferSize[0]=1024;
-	dataItem->shadowBufferSize[1]=1024;
-	
-	/* Generate the shadow rendering frame buffer: */
-	glGenFramebuffersEXT(1,&dataItem->shadowFramebufferObject);
-	glBindFramebufferEXT(GL_FRAMEBUFFER_EXT,dataItem->shadowFramebufferObject);
-	
-	/* Generate a depth texture for shadow rendering: */
-	glGenTextures(1,&dataItem->shadowDepthTextureObject);
-	glBindTexture(GL_TEXTURE_2D,dataItem->shadowDepthTextureObject);
-	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
-	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
-	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP);
-	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP);
-	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_COMPARE_MODE_ARB,GL_COMPARE_R_TO_TEXTURE);
-	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_COMPARE_FUNC_ARB,GL_LEQUAL);
-	glTexParameteri(GL_TEXTURE_2D,GL_DEPTH_TEXTURE_MODE_ARB,GL_INTENSITY);
-	glTexImage2D(GL_TEXTURE_2D,0,GL_DEPTH_COMPONENT24_ARB,dataItem->shadowBufferSize[0],dataItem->shadowBufferSize[1],0,GL_DEPTH_COMPONENT,GL_UNSIGNED_BYTE,0);
-	glBindTexture(GL_TEXTURE_2D,0);
-	
-	/* Attach the depth texture to the frame buffer object: */
-	glFramebufferTexture2DEXT(GL_FRAMEBUFFER_EXT,GL_DEPTH_ATTACHMENT_EXT,GL_TEXTURE_2D,dataItem->shadowDepthTextureObject,0);
-	glDrawBuffer(GL_NONE);
-	glReadBuffer(GL_NONE);
-	glBindFramebufferEXT(GL_FRAMEBUFFER_EXT,currentFrameBuffer);
-	}
-
 	}
 
 VRUI_APPLICATION_RUN(Sandbox)

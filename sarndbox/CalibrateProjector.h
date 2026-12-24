@@ -39,6 +39,8 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 #include <Kinect/ProjectorHeader.h>
 #include <Kinect/DiskExtractor.h>
 
+#include "Calibration.h"
+
 /* Forward declarations: */
 namespace Kinect {
 class FrameBuffer;
@@ -57,14 +59,6 @@ class CalibrateProjector:public Vrui::Application
 	typedef Geometry::Plane<Scalar,3> OPlane; // Type for planes
 	typedef Geometry::Box<Scalar,3> Box; // Type for bounding boxes
 	typedef Geometry::OrthonormalTransformation<Scalar,3> ONTransform; // Type for rigid body transformations
-	
-	struct TiePoint // Tie point between 3D object space and 2D projector space
-		{
-		/* Elements: */
-		public:
-		PPoint p; // Projection-space point
-		OPoint o; // Object-space point
-		};
 	
 	class CaptureTool;
 	typedef Vrui::GenericToolFactory<CaptureTool> CaptureToolFactory; // Tool class uses the generic factory class

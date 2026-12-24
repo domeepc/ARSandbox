@@ -23,6 +23,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 
 #include "FrameFilter.h"
 
+#include <vector>
 #include <Misc/FunctionCalls.h>
 #include <Geometry/HVector.h>
 #include <Geometry/Matrix.h>
@@ -34,6 +35,7 @@ Methods of class FrameFilter:
 void* FrameFilter::filterThreadMethod(void)
 	{
 	unsigned int lastInputFrameVersion=0;
+	std::vector<float> lastRow(size[0]); // Unfiltered values of the previous row during vertical filtering
 	
 	while(true)
 		{
@@ -58,7 +60,7 @@ void* FrameFilter::filterThreadMethod(void)
 		Kinect::FrameBuffer& newOutputFrame=outputFrames.startNewValue();
 		
 		/* Enter the new frame into the averaging buffer and calculate the output frame's pixel values: */
-		const RawDepth* ifPtr=inputFrame.getData<RawDepth>();
+		const RawDepth* ifPtr=frame.getData<RawDepth>();
 		RawDepth* abPtr=averagingBuffer+averagingSlotIndex*size[1]*size[0];
 		unsigned int* sPtr=statBuffer;
 		float* ofPtr=validBuffer;
@@ -151,28 +153,28 @@ void* FrameFilter::filterThreadMethod(void)
 			for(int filterPass=0;filterPass<2;++filterPass)
 				{
 				/* Low-pass filter the entire output frame in-place: */
-				for(unsigned int x=0;x<size[0];++x)
+				float* colPtr=newOutputFrame.getData<float>();
+				
+				/* Filter the columns in row order, which is much easier on the cache; start with the first row: */
+				for(unsigned int x=0;x<size[0];++x,++colPtr)
 					{
-					/* Get a pointer to the current column: */
-					float* colPtr=newOutputFrame.getData<float>()+x;
-					
-					/* Filter the first pixel in the column: */
-					float lastVal=*colPtr;
+					lastRow[x]=*colPtr;
 					*colPtr=(colPtr[0]*2.0f+colPtr[size[0]])/3.0f;
-					colPtr+=size[0];
-					
-					/* Filter the interior pixels in the column: */
-					for(unsigned int y=1;y<size[1]-1;++y,colPtr+=size[0])
-						{
-						/* Filter the pixel: */
-						float nextLastVal=*colPtr;
-						*colPtr=(lastVal+colPtr[0]*2.0f+colPtr[size[0]])*0.25f;
-						lastVal=nextLastVal;
-						}
-					
-					/* Filter the last pixel in the column: */
-					*colPtr=(lastVal+colPtr[0]*2.0f)/3.0f;
 					}
+				
+				/* Filter the interior rows: */
+				for(unsigned int y=1;y<size[1]-1;++y)
+					for(unsigned int x=0;x<size[0];++x,++colPtr)
+						{
+						float nextLastVal=*colPtr;
+						*colPtr=(lastRow[x]+colPtr[0]*2.0f+colPtr[size[0]])*0.25f;
+						lastRow[x]=nextLastVal;
+						}
+				
+				/* Filter the last row: */
+				for(unsigned int x=0;x<size[0];++x,++colPtr)
+					*colPtr=(lastRow[x]+colPtr[0]*2.0f)/3.0f;
+				
 				float* rowPtr=newOutputFrame.getData<float>();
 				for(unsigned int y=0;y<size[1];++y)
 					{

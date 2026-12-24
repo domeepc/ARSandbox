@@ -36,18 +36,6 @@ namespace {
 Helper classes:
 **************/
 
-struct Span // Helper structure to extract foreground blobs from a depth image
-	{
-	/* Elements: */
-	public:
-	unsigned int y; // Row index of the span
-	unsigned int start; // Starting column of span
-	unsigned int end; // Ending column of span
-	unsigned int parent; // Span's parent span
-	unsigned int numPixels; // Number of pixels in the span's subtree
-	unsigned int blobId; // Blob ID of a root span
-	};
-
 struct BlobOrigin // Helper structure to store a point on the border of a foreground blob
 	{
 	/* Elements: */
@@ -366,7 +354,7 @@ void HandExtractor::extractHands(const HandExtractor::DepthPixel* depthFrame,Han
 		}
 	
 	/* Extract all four-connected foreground blobs from the given depth frame: */
-	std::vector<Span> spans;
+	spans.clear();
 	unsigned int numSpans=0;
 	unsigned int lastRowSpan=0;
 	const DepthPixel* dfRowPtr=depthFrame;
@@ -422,13 +410,13 @@ void HandExtractor::extractHands(const HandExtractor::DepthPixel* depthFrame,Han
 				/* Merge the two spans if they can link: */
 				if(canLink)
 					{
-					/* Find the roots of the two spans' respective subtrees: */
+					/* Find the roots of the two spans' respective subtrees, shortening the paths on the way: */
 					unsigned int root1=lrs;
 					while(root1!=spans[root1].parent)
-						root1=spans[root1].parent;
+						root1=spans[root1].parent=spans[spans[root1].parent].parent;
 					unsigned int root2=numSpans-1;
 					while(root2!=spans[root2].parent)
-						root2=spans[root2].parent;
+						root2=spans[root2].parent=spans[spans[root2].parent].parent;
 					
 					if(root1<root2)
 						{
@@ -465,13 +453,8 @@ void HandExtractor::extractHands(const HandExtractor::DepthPixel* depthFrame,Han
 			}
 		else
 			{
-			/* Find the root of the span's subtree: */
-			unsigned int root=spans[i].parent;
-			while(root!=spans[root].parent)
-				root=spans[root].parent;
-			
-			/* Assign the span's blob ID from the root: */
-			spans[i].blobId=spans[root].blobId;
+			/* A parent always precedes its children, so it already has its root's blob ID: */
+			spans[i].blobId=spans[spans[i].parent].blobId;
 			}
 		}
 	

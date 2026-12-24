@@ -51,8 +51,6 @@ class DepthImageRenderer:public GLObject
 		unsigned int depthTextureVersion; // Version number of the depth image texture
 		
 		/* GLSL shader management: */
-		GLhandleARB depthShader; // Shader program to render the surface's depth only
-		GLint depthShaderUniforms[2]; // Locations of the depth shader's uniform variables
 		GLhandleARB elevationShader; // Shader program to render the surface's elevation relative to a plane
 		GLint elevationShaderUniforms[4]; // Locations of the elevation shader's uniform variables
 		
@@ -110,7 +108,6 @@ class DepthImageRenderer:public GLObject
 	void uploadDepthProjection(GLint location) const; // Uploads the depth unprojection matrix into the GLSL 4x4 matrix at the given uniform location
 	void bindDepthTexture(GLContextData& contextData) const; // Binds the up-to-date depth texture image to the currently active texture unit
 	void renderSurfaceTemplate(GLContextData& contextData) const; // Renders the template quad strip mesh using current OpenGL settings
-	void renderDepth(const PTransform& projectionModelview,GLContextData& contextData) const; // Renders the surface into a pure depth buffer, for early z culling or shadow passes etc.
 	void renderElevation(const PTransform& projectionModelview,GLContextData& contextData) const; // Renders the surface's elevation relative to the base plane into the current one-component floating-point valued frame buffer
 	};
 
