@@ -536,6 +536,11 @@ nego na **postupak kalibracije** aplikacije SARndbox (*Augmented Reality Sandbox
 projektorom na površinu pijeska u sanduku projicira topografsku kartu i simulaciju
 tečenja vode, a promjene reljefa mjeri kamerom dubine Microsoft Kinect.
 
+> **Napomena.** Dodatak opisuje zatečeno stanje i izvorne samostalne alate. Sva se tri
+> koraka danas provode iz upravljačke ploče (dodatak C), a spremljena se matrica
+> projektora primjenjuje i bez prekidača `-fpv` (odjeljak D.2). Navedene su mjere prvo
+> mjerenje sanduka; važeće se nalaze u datoteci `config/BoxLayout.txt`.
+
 ## A.1. Uočena obavijest
 
 Pri pokretanju aplikacije ispisuje se sljedeća obavijest:
@@ -804,16 +809,24 @@ visina dodiruje s rekonstruiranom površinom pijeska.
 ## B.2. Anizotropija mreže simulacije vode
 
 Utvrđeno je da simulacijska mreža nije bila razmjerna stvarnim dimenzijama sanduka.
-Prema algoritmu u datoteci `WaterTable2.cpp` os *x* domene postavlja se duž kraćeg brida
-sanduka, pa je pri izmjerenoj domeni od 69,64 × 87,43 cm i zadanoj mreži od 640 × 480
+Prema algoritmu u datoteci `WaterTable2.cpp` os *x* domene postavlja se duž donjeg brida
+sanduka, koji je pri prvom mjerenju bio kraći, pa je pri tada izmjerenoj domeni od 69,64 × 87,43 cm i zadanoj mreži od 640 × 480
 ćelija veličina ćelije iznosila 0,1088 × 0,1821 cm. Ćelije su dakle bile 1,674 puta dulje
 duž jedne osi, što je uzrokovalo lošije razlučivanje toka vode u tom smjeru i o smjeru
 ovisno numeričko rasipanje valova.
 
-Mreža je promijenjena na 640 × 804 ćelije, čime veličina ćelije postaje 0,1088 × 0,1087 cm.
-Bitno je da ta promjena gotovo ne povećava broj potrebnih vremenskih koraka: ograničenje
-duljine koraka prema uvjetu CFL određuje **manja** dimenzija ćelije, koja je ostala
-nepromijenjena.
+Mreža je najprije promijenjena na 640 × 804 ćelije, no time je broj ćelija porastao 1,68
+puta pa simulacija više nije pratila stvarno vrijeme. Za tadašnje je mjere
+zato odabrano 512 × 643 ćelije: ćelije su kvadratne (0,1360 × 0,1360 cm), a posla je 0,86
+puta koliko i sa zadanom mrežom. Veće ćelije ujedno dopuštaju dulji vremenski korak, jer ga prema uvjetu CFL
+ograničuje **manja** dimenzija ćelije.
+
+Vrijednost `waterTableSize` ne prilagođava se sama novom mjerenju. Os *x* domene prati
+donji brid sanduka, od prvog prema drugom kutu, a domena prema trenutačnoj datoteci
+`config/BoxLayout.txt` iznosi 132,64 × 107,32 cm. Uz mrežu 512 × 643 ćelije bi stoga
+ponovno bile 1,55 puta dulje duž jedne osi, pa je mreža promijenjena na 512 × 414 ćelija
+(0,2591 × 0,2592 cm). Nakon svakog ponovnog mjerenja sanduka visinu mreže treba izračunati kao
+širina mreže × visina domene / širina domene i upisati u `SARndbox.cfg`.
 
 ## B.3. Filtriranje dubinske slike
 
@@ -887,14 +900,14 @@ a ne pogreška. Nadalje, opisnik datoteke mora ostati otvoren tijekom cijele sje
 bi otvaranje i zatvaranje pri svakoj naredbi čitatelju izgledalo kao opetovani kraj
 datoteke.
 
-Komunikacija je jednosmjerna: sanduk ne vraća svoje stanje, pa ploča prikazuje posljednje
-poslane, a ne stvarne vrijednosti. To je svjesno prihvaćeno ograničenje, budući da bi
-dvosmjerna izvedba zahtijevala drugi kanal, a odstupanje nastaje samo ako se istodobno
-koriste i ugrađeni dijalozi aplikacije.
+U prvoj je izvedbi komunikacija bila jednosmjerna. Naknadno je dodan drugi kanal, kojim
+sanduk dojavljuje svoje stanje i događaje (odjeljak C.8), pa ploča prikazuje stvarnu brzinu
+prikaza, stanje pauze i tijek umjeravanja.
 
 Upravljačkom su pločom dostupni parametri vode (brzina, najveći broj koraka, prigušenje),
 izohipsi (uključivanje, razmak, debljina) i sjenčanja reljefa (jačina, azimut i elevacija
-izvora svjetla). Parametri koji se čitaju samo pri pokretanju, poput veličine simulacijske
+izvora svjetla), pauziranje topografije, pražnjenje vode, razina mora i cjelokupno
+umjeravanje. Parametri koji se čitaju samo pri pokretanju, poput veličine simulacijske
 mreže i postavki filtra dubinske slike, namjerno nisu izloženi, jer bi ploča inače
 sugerirala mogućnost izmjene koja tijekom rada ne postoji.
 
@@ -934,7 +947,26 @@ repozitoriju značila održavanje odvojka koji neprimjetno zaostaje za izvorniko
 Skripta pritom automatski primjenjuje ispravke opisane u poglavljima 1 i 2 ovog
 dokumenta: bira dostupan naziv paketa `libdc1394` te, ako je potrebno, ispravlja
 unaprijedne deklaracije tipova `ALCdevice` i `ALCcontext` u datoteci
-`Vrui/SoundContext.h`.
+`Vrui/SoundContext.h`. Preuzete arhive provjerava prema upisanim sažetcima
+SHA-256, pa gradi isključivo inačice Vrui 8.0-002 i Kinect 3.10. Na sustavima
+koji ne nude Qt 6 upravljačku ploču gradi uz Qt 5 (5.9 ili noviji), a na
+arhitekturi aarch64 (primjerice Jetson Nano) ispravlja i putanju do zaglavlja
+biblioteke D-Bus.
+
+Umjesto gradnje iz izvornog koda moguće je instalirati gotov paket iz
+[izdanja](https://github.com/domeepc/ARSandbox/releases). Paket sadrži sve
+sastavnice u direktoriju `/opt/arsandbox`, a sustav se pokreće naredbom
+`arsandbox`:
+
+| Sustav | Naredba |
+|--------|---------|
+| Ubuntu 24.04 i noviji | `sudo apt install ./arsandbox_<inačica>_amd64.deb` |
+| Ubuntu 18.04 / 20.04, Mint 19 / 20 | `sudo apt install ./arsandbox_<inačica>+qt5_amd64.deb` |
+| Fedora 40 i novija | `sudo dnf install ./arsandbox-<inačica>.x86_64.rpm` |
+| Ubuntu 22.04 i ostali | iz izvornog koda, skriptom `install.sh` |
+
+Paketi se grade automatski i nisu ispitani na stvarnom sklopovlju. Naredba
+`sandbox-control --version` ispisuje oznaku izdanja iz kojega je ploča izgrađena.
 
 ## C.2. Pokretanje
 
@@ -942,9 +974,17 @@ unaprijedne deklaracije tipova `ALCdevice` i `ALCcontext` u datoteci
 scripts/run-sandbox.sh
 ```
 
-Skripta stvara dva imenovana kanala za upravljanje, primjenjuje ograničena
-pridruživanja alata biblioteke Vrui te pokreće sustav. Pri prvom pokretanju
-ispisuje se obavijest:
+Skripta stvara dva imenovana kanala za upravljanje, u pozadini pokreće
+upravljačku ploču sa skrivenim prozorom, primjenjuje ograničena pridruživanja
+alata biblioteke Vrui te pokreće sustav. Ako kamera Kinect nije priključena,
+prikazuje se dijalog s obavijesti i sustav se ne pokreće.
+
+Prikaz se otvara preko cijelog zaslona na izlazu navedenom u datoteci
+`SARndboxTools.cfg` (na ovoj postavi `HDMI-0`). Ako je projektor spojen na drugi
+izlaz, ondje treba promijeniti vrijednost `outputName`; nazive izlaza ispisuje
+naredba `xrandr`.
+
+Pri prvom pokretanju ispisuje se obavijest:
 
 ```
 No projector calibration yet; using the default projection.
@@ -952,20 +992,19 @@ No projector calibration yet; using the default projection.
 
 Riječ je o očekivanoj obavijesti, a ne o pogrešci: projekcija još nije poravnata
 s površinom pijeska, što se postiže tek u koraku C.6. Pri svakom sljedećem
-pokretanju, nakon što je korak C.6 jednom provedena, spremljeno umjeravanje
+pokretanju, nakon što je korak C.6 jednom proveden, spremljeno umjeravanje
 primjenjuje se automatski — nije potrebno ručno navoditi `-fpv`.
 
 ## C.3. Otvaranje upravljačke ploče
 
-Desnim klikom bilo gdje nad prikazom sustava otvara se upravljačka ploča. Ako je
-ploča već otvorena, prikazuje se kontekstni izbornik:
+Desnim klikom bilo gdje nad prikazom sustava prikazuje se prozor upravljačke
+ploče, otvoren na kartici **Topography**. Njezine tri kartice — **Topography**,
+**Water** i **Calibration** — zamjenjuju izvorni izbornik ugrađen u aplikaciju:
+izbornik iscrtan u projekciju pao bi na površinu pijeska i preko njega bi se
+iscrtavala topografija.
 
-![Kontekstni izbornik](images/panel-menu.png)
-
-Izbornik se prikazuje na zaslonu upravljačke ploče, a ne u projekciji. Izbornik
-iscrtan u projekciju pao bi na površinu pijeska i preko njega bi se iscrtavala
-topografija, što je i bio razlog zamjene izvornog izbornika ugrađenog u
-aplikaciju.
+Ako ploča nije bila pokrenuta, desni je klik najprije pokreće. Na istom kanalu
+može raditi samo jedna ploča; svaka se sljedeća odmah zatvara.
 
 Sva ostala pridruživanja ulaznih uređaja namjerno su uklonjena. Zadana
 pridruživanja biblioteke Vrui postavljaju upravljanje pogledom na povlačenje
@@ -976,25 +1015,30 @@ nasloni na tipkovnicu mogao poništiti provedeno umjeravanje. Datoteka
 
 ## C.4. Unutarnji parametri kamere
 
-U kartici **Calibration** pokreće se prvi korak, koji preuzima tvorničke
-parametre iz same kamere. Parametri su vezani uz pojedinu kameru — datoteka je
+U kartici **Calibration** uz stavku **Depth camera intrinsics** pritisne se
+**Run**, čime se tvornički parametri preuzimaju iz same kamere. Parametri su vezani uz pojedinu kameru — datoteka je
 imenovana prema serijskom broju i ne vrijedi za drugu kameru Kinect.
 
 ## C.5. Temeljna ravnina i granice površine pijeska
 
 ![Kartica za umjeravanje](images/panel-calibration.png)
 
+Ako je sanduk već izmjeren, ploča polazi od postojećeg razmještaja i odmah
+omogućuje ispravak pojedinog kuta; za mjerenje ispočetka pritisne se
+**Start over**.
+
 Pritiskom na **Grab depth image** trenutačna se slika dubine prenosi u
 upravljačku ploču, nakon čega slijedi:
 
-1. **Povlačenjem se označi pravokutno područje** nad izravnatom površinom
-   pijeska, uz izbjegavanje stranica sanduka. Ravnina se prilagođava isključivo
-   označenom području. Upravo je to bitno: prilagodba ravnine cjelokupnoj slici
-   dubine ne može razlučiti pijesak od ostatka prostorije i završava na onoj
-   plohi koja u vidnom polju prevladava.
-2. **Klikom se označe četiri kuta** površine pijeska, i to redom: donji lijevi,
-   donji desni, gornji lijevi, gornji desni. Svaki klik dojavljuje jedan
-   prostorni položaj.
+1. Na pijesak se položi **ravna ploča** i **povlačenjem se preko nje označi
+   pravokutno područje**, uz izbjegavanje stranica sanduka. Ravnina se
+   prilagođava isključivo označenom području. Upravo je to bitno: rastresit
+   pijesak nikada nije dovoljno ravan da bi sam bio referenca, a prilagodba
+   cjelokupnoj slici dubine ne može razlučiti pijesak od ostatka prostorije.
+2. Ploča se ukloni, slika dubine ponovno se dohvati te se **povlačenjem označi
+   površina golog pijeska**. Kutovi tog pravokutnika postaju kutovi sanduka.
+   Pojedini se kut ispravlja **klikom** na točan položaj, pri čemu se zamjenjuje
+   najbliži kut.
 3. Pritisne se **Write BoxLayout.txt**.
 
 Datoteka se ne mijenja sve do posljednjeg pritiska, pa pogrešan klik stoji samo
@@ -1009,9 +1053,9 @@ Upravljačka ploča zatim provjerava vjerodostojnost rezultata:
 
 | Provjera | Značenje |
 |----------|----------|
-| Otklon od optičke osi | Kamera je usmjerena gotovo okomito prema dolje, pa ispravna prilagodba daje nekoliko stupnjeva. Velik kut znači da je prilagodba obuhvatila stranicu sanduka. |
-| Rezidual kutova | Udaljenost izmjerenih kutova od prilagođene ravnine. |
-| Nesrazmjer nasuprotnih stranica | Radna je površina pravokutna, pa nasuprotne stranice moraju biti podjednake. Velika vrijednost znači netočno označen kut. |
+| Otklon od optičke osi | Kamera je usmjerena gotovo okomito prema dolje, pa ispravna prilagodba daje nekoliko stupnjeva. Od 15° naviše prikazuje se upozorenje: prilagodba je vjerojatno obuhvatila stranicu sanduka. |
+| Rezidual kutova | Udaljenost izmjerenih kutova od prilagođene ravnine. Upozorenje se prikazuje od 3 cm. |
+| Nesrazmjer nasuprotnih stranica | Radna je površina pravokutna, pa nasuprotne stranice moraju biti podjednake. Od 5 % naviše prikazuje se upozorenje: neki je kut netočno označen. |
 
 Svaka od navedenih provjera pokriva način na koji mjerenje može ispasti
 neispravno, a da pritom nastane datoteka koja se uredno učitava. Bez njih bi
@@ -1020,11 +1064,16 @@ sustav jednostavno radio neispravno, bez ijednog pokazatelja uzroka.
 ## C.6. Umjeravanje projektora
 
 U istoj kartici odabire se projektor s padajućeg popisa. Odabir valja provjeriti
-prema specifikaciji projektora, jer pogrešna razlučivost daje neispravno
-umjeravanje bez ikakve dojave o pogrešci. Zaslon zakrenut alatom `xrandr`
+prema specifikaciji projektora, jer pogrešna razlučivost može dati neispravno
+umjeravanje koje se ipak uspješno izračuna: loša se prilagodba dojavljuje samo
+kada odstupanje prijeđe prag, pa izostanak upozorenja ne potvrđuje da je
+razlučivost točna. Zaslon zakrenut alatom `xrandr`
 prijavljuje zakrenute dimenzije.
 
-Pritiskom na **Start** prikaz se za vrijeme umjeravanja prebacuje na pogled
+Nakon pritiska na **Start** sustav prve dvije sekunde snima goli pijesak kao
+pozadinu. Dok ploča ne javi da je snimanje gotovo, ruke i cilj moraju biti izvan
+vidnog polja, jer sve što se tada zatekne u kadru postaje dio pozadine i ondje se
+više ne može prepoznati. Prikaz se za vrijeme umjeravanja prebacuje na pogled
 ravno odozgor na sanduk: tekuće prostorno očitanje prikazuje se kao žuta
 ploha, bijeli križić označava mjesto na koje treba postaviti cilj, a otkriveni
 disk — dok ga alat za prepoznavanje uistinu prati — iscrtava se plavom bojom na
@@ -1033,17 +1082,29 @@ umjeravanja uklanja, jer bi se u protivnom cilj postavljen blizu pijeska ili
 iznad humka spojio s okolnom površinom i ne bi bio prepoznat.
 
 Plosnati kružni mjerni cilj s označenim središtem — primjerice optički disk s
-prilijepljenim papirnatim krugom — postavlja se ravno na pijesak tako da mu se
-središte poklopi s križićem, ruke se uklone iz vidnog polja, i tek kada se na
-tom mjestu pojavi plavi disk pritisne se **Capture this point**. Postupak se
-ponavlja za svih 12 točaka. Skup od 12 točaka čija se visina razlikuje za manje
-od 10 cm odbija se u potpunosti, umjesto da se prihvati uz naizgled dobar
-rezidual — projekcijska kamera ne može se odrediti iz točaka koje sve leže
-približno u jednoj ravnini, čak i kada prilagodba prolazi kroz svaku od njih.
+prilijepljenim papirnatim krugom — drži se **iznad** pijeska, okrenut prema
+kameri, tako da mu se središte poklopi s križićem. Ne smije ležati na pijesku,
+jer se pijesak uklanja kao pozadina, a s njime i disk. Polumjer cilja treba
+iznositi od 5 do 7,2 cm, a cilj mora biti približno vodoravan. Kada se pojavi
+plavi disk, pritisne se **Capture this point** i cilj se drži mirno dok sustav ne
+prikupi 60 očitanja, što traje oko dvije sekunde. Ako se cilj pritom izgubi ili
+mu u kadru nalikuje više predmeta, snimanje se prekida uz navođenje razloga i
+može se ponoviti bez gubitka prethodnih točaka.
+
+Postupak se ponavlja za svaku točku, uz promjenu visine između točaka. Zadano je
+12 točaka, a na popisu **Calibration points** može se odabrati od 6 do 24. Skup
+točaka čija se visina razlikuje za manje od 10 cm odbija se u potpunosti, umjesto
+da se prihvati uz naizgled dobar rezidual — projekcijska kamera ne može se
+odrediti iz točaka koje sve leže približno u jednoj ravnini, čak i kada
+prilagodba prolazi kroz svaku od njih.
 
 Na kraju se dojavljuje efektivna vrijednost odstupanja u slikovnim elementima
 projektora, što je mjerodavan pokazatelj kakvoće provedenog umjeravanja.
-Prethodna se matrica čuva s nastavkom `.bak`.
+Prethodna se matrica čuva s nastavkom `.bak`. Loša se prilagodba dojavljuje, ali
+se svejedno primjenjuje. Ako pijesak nakon toga nestane iz prikaza, isključi se
+**Render from the projector** i umjeravanje se ponovi. Svi su razlozi neuspjeha
+popisani u datoteci [configuration.md](configuration.md#quick-answers) (na
+engleskom).
 
 ## C.7. Rad sustava
 
@@ -1051,7 +1112,7 @@ Prethodna se matrica čuva s nastavkom `.bak`.
 
 Razmak i debljina izohipsi, jačina sjenčanja reljefa te smjer izvora svjetla
 mijenjaju se tijekom rada, bez ponovnog pokretanja. Sjenčanje reljefa vidljivo je
-samo uz prekidač `-uhs`.
+samo uz prekidač `-uhs`, koji skripta `run-sandbox.sh` već navodi.
 
 ![Kartica simulacije vode](images/panel-water.png)
 
@@ -1090,6 +1151,8 @@ može poremetiti rad sanduka.
 Svaka datoteka umjeravanja koju sustav zapiše istodobno se preslikava u
 direktorij `config/` (postavka `calibrationMirrorDir`), čime se sprječava
 razilaženje verzionirane preslike od one koju izvedbeni program stvarno čita.
+Popis svih konfiguracijskih datoteka nalazi se u
+[configuration.md](configuration.md) (na engleskom).
 
 ---
 
@@ -1135,7 +1198,7 @@ način na koji to već čini samostalan alat `CalibrateProjector`; snimke bez
 pozadine pri tome se izostavljaju iz povijesti mjerenja nadmorske visine
 korištene za filtriranje dubinske slike.
 
-Dodatno je uveden i uvjet da se skup od 12 prihvaćenih točaka odbija u
+Dodatno je uveden i uvjet da se skup prihvaćenih točaka odbija u
 potpunosti ako se njihove visine razlikuju za manje od 10 cm. Projekcijska
 kamera matematički se ne može odrediti iz skupa točaka koje sve leže približno
 u jednoj ravnini: prilagodba će i tada proći kroz svaku točku i prijaviti
@@ -1220,7 +1283,33 @@ obliku terena, pa bi ispuštanje nad zastarjelom batimetrijom ostavilo ravnu
 lokvu posvuda gdje pijesak leži iznad najniže moguće razine vodene površine,
 umjesto da posvuda uistinu bude suho.
 
-## D.5. Zaključak dodatka
+## D.5. Pouzdanije snimanje točaka i sprega s pločom
+
+Umjeravanje projektora naknadno je dorađeno na nekoliko mjesta:
+
+- Uklanjanje pozadine uključuje se tek kada je njezino snimanje dovršeno. Ranije
+  se uključivalo odmah, pa je disk prinesen tijekom prve dvije sekunde postajao
+  dio pozadine i ondje se više nije mogao prepoznati.
+- Svaka se točka određuje iz 60 očitanja umjesto iz jednoga, a prekinuto se
+  snimanje u cijelosti odbacuje.
+- Predmeti izvan izmjerenog sanduka zanemaruju se, a slika u kojoj su dva moguća
+  cilja odbacuje se. Ranije se birao najveći predmet, pa je umjesto diska mogla
+  biti izmjerena ruka.
+- Svaki se neuspjeh dojavljuje ploči zajedno s razlogom. Ako se ploča ponovno
+  pokrene usred umjeravanja, pritisak na **Start** nastavlja ga od trenutačne točke.
+
+Pri mjerenju sanduka klik sada zamjenjuje najbliži kut, dok je ranije peti klik
+odbacivao sva četiri kuta. Postojeći se razmještaj učitava pri pokretanju, pa je
+moguće ispraviti samo jedan kut.
+
+Na istom kanalu smije raditi samo jedna ploča, što se osigurava zaključavanjem
+datoteke `<kanal>.lock`. Čitatelji istog imenovanog kanala dijele njegov sadržaj,
+pa su dvije ploče naizmjence gubile dojave i prikazivale prekid veze. Sustav i
+skripta za pokretanje ploču najprije traže uz vlastitu izvedbenu datoteku, a tek
+potom u varijabli `PATH`, kako se uz novi paket ne bi pokrenula zaostala starija
+inačica iz direktorija `/usr/local/bin`.
+
+## D.6. Zaključak dodatka
 
 Izmjene opisane u ovom dodatku odnose se na razmak između onoga što sustav
 tehnički radi i onoga što korisnik pritom stvarno vidi i pamti. Umjeravanje je

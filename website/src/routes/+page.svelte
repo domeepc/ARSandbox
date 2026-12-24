@@ -251,7 +251,7 @@
 		<path d="M0 30C140 12 300 40 440 22S720 2 880 18 1180 40 1440 18" fill="none" stroke="#E3B25B" stroke-opacity=".5" stroke-dasharray="2 6" />
 	</svg>
 	<div class="wrap foot mono">
-		<span>SARndbox &amp; Vrui © Oliver Kreylos · GPL v2 · control panel under the same licence</span>
+		<span>SARndbox &amp; Vrui © Oliver Kreylos · GPL v2 · control panel MIT</span>
 		<a href={REPO_URL}>github.com/domeepc/ARSandbox</a>
 	</div>
 </footer>
